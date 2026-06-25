@@ -1,1 +1,14 @@
-  
+.env
+__pycache__/
+*.pyc
+*.pyo
+data/qdrant_storage/
+data/embeddings_cache.json
+*.db
+.DS_Store
+logs/
+mlflow.db
+*.egg-info/
+dist/
+build/
+.ipynb_checkpoints/
