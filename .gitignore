@@ -12,3 +12,4 @@ mlflow.db
 dist/
 build/
 .ipynb_checkpoints/
+.env
