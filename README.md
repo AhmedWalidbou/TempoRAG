@@ -1,137 +1,91 @@
-# TempoRAG
+# 🕒 TempoRAG
 
-Temporal RAG system with event evolution graph, contradiction detection and LangGraph agents.
+**Retrieval that knows when a fact was true.**
 
----
+![Python](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-agents-1C3C3C)
 
-## Overview
-
-TempoRAG addresses a fundamental problem in RAG systems: knowledge drift. Standard RAG treats all documents equally regardless of their temporal validity. TempoRAG enriches each document with temporal metadata — publication date, validity duration, confidence score — and builds a knowledge graph that tracks how events evolve over time.
-
----
+A standard RAG system treats a 2020 article and today's news the same way. TempoRAG dates each fact, gives it a validity period, links events about the same company over time, and looks for statements that contradict each other.
 
 ## Architecture
 
-RSS Feeds (BFM Business, BFM Tech)
-      |
-      v
-[Module 1] Temporal Ingestion
-  RSS collector -> Temporal parser -> Chunker -> Qdrant persistent storage
-  Each chunk: entity + fact_type + valid_from + valid_until + confidence
-      |
-      v
-[Module 2] Event Evolution Graph (NetworkX)
-  122 nodes (events) + 114 edges (temporal relations)
-  Relations: PRECEDE, EVOLUE_VERS, CONTREDIT, CONFIRME
-  Entities: Apple, Google, Microsoft, Amazon, Samsung, Meta, Airbus
-      |
-      v
-[Module 3] Temporal Retrieval Agent (LangGraph)
-  Parser -> Retriever -> Generator
-  Detects entity and fact_type from query
-  Retrieves most recent relevant events
-  Generates answer with temporal context
-      |
-      v
-[Module 4] Contradiction Detection Agent (LangGraph)
-  Loader -> Analyzer -> Reporter
-  Compares event pairs for inconsistencies
-  Generates contradiction report per entity
+```mermaid
+flowchart LR
+    RSS[RSS feeds<br/>BFM Business, BFM Tech] --> P[Temporal parser<br/>entity, type, validity]
+    P --> G[(Event graph<br/>NetworkX)]
+    G --> TA[Temporal agent<br/>parse, retrieve, answer]
+    G --> CA[Contradiction agent<br/>load, analyse, report]
+    Q[Question] --> TA --> ANS[Dated answer]
+    CA --> REP[Report per company]
+```
 
----
+## How it works
 
-## Modules
+**1. Every fact gets a lifetime.** The parser detects the company and the type of fact, then sets how long it should stay valid:
 
-| Module | Description | Stack |
-|--------|-------------|-------|
-| 1 - Temporal Ingestion | RSS collection, entity extraction, fact type detection, validity estimation, Qdrant storage | feedparser, Qdrant, sentence-transformers |
-| 2 - Event Evolution Graph | NetworkX DiGraph, temporal relations, entity timeline, PNG visualization | NetworkX, matplotlib |
-| 3 - Temporal Retrieval Agent | LangGraph pipeline, query parsing, recency-based retrieval, Mistral generation | LangGraph, Mistral AI |
-| 4 - Contradiction Detection | LangGraph pipeline, pairwise event comparison, LLM-as-Judge, severity scoring | LangGraph, Mistral AI |
+| Fact type | Valid for | Example |
+|---|---|---|
+| Appointment (`nomination`) | 365 days | New CEO |
+| Strategy (`strategie`) | 180 days | Acquisition, partnership |
+| Product (`produit`) | 180 days | Launch, update |
+| Financial result (`resultat_financier`) | 90 days | Quarterly earnings |
+| General (`general`) | 30 days | Other news |
+| Market (`marche`) | 1 day | Share price move |
 
----
+Confidence starts at 1.0 and decreases with the age of the article.
 
-## Results
+**2. Events form a graph.** Consecutive events about the same company are linked: `EVOLUE_VERS` (evolves into) when the type is the same, `PRECEDE` otherwise.
 
-| Metric | Value |
-|--------|-------|
-| Articles collected | 60 (real-time RSS) |
-| Temporal chunks | 122 deduplicated |
-| Graph nodes | 122 events |
-| Graph edges | 114 temporal relations |
-| Entities tracked | 8 (Apple, Google, Microsoft, Amazon, Samsung, Meta, Airbus, general) |
-| Fact types | 6 (nomination, resultat_financier, strategie, marche, produit, general) |
+**3. Two LangGraph agents use it.** One answers questions from the most recent matching events and cites their dates. The other asks an LLM to find contradictions between a company's events, with a severity level.
 
----
+## Sample run
 
-## What Makes TempoRAG Unique
+One collection produced 60 articles, 122 events and 114 links between them.
 
-Standard RAG systems have no concept of time — a document from 2020 is treated the same as one from today. TempoRAG introduces:
+![Event graph](data/event_graph.png)
 
-- Temporal metadata on each chunk (valid_from, valid_until, confidence)
-- Fact-type aware validity: a product launch is valid 180 days, a nomination 365 days
-- Event evolution tracking: how does an entity's situation change over time
-- Contradiction detection: are two events about the same entity inconsistent
+These numbers show that the pipeline works. They do not measure answer quality.
 
-This pattern is used in production systems at Bloomberg, Palantir and financial data providers.
+## Quick start
 
----
-
-## Temporal Fact Types
-
-| Fact Type | Validity Duration | Examples |
-|-----------|------------------|---------|
-| nomination | 365 days | CEO appointment, board changes |
-| resultat_financier | 90 days | Quarterly earnings, revenue |
-| strategie | 180 days | Acquisitions, partnerships |
-| marche | 60 days | Market share, competitor moves |
-| produit | 180 days | Product launches, updates |
-| general | 30 days | General news |
-
----
-
-## Setup
-git clone https://github.com/AhmedWalidbou/TempoRAG
+```bash
+git clone https://github.com/AhmedWalidbou/TempoRAG.git
 cd TempoRAG
 conda create -n temporag python=3.11 -y
 conda activate temporag
 pip install -r requirements.txt
+```
 
-Create a .env file:
-MISTRAL_API_KEY=your_mistral_api_key
-
-Run the full pipeline:
+```bash
+# Collect the news, build the graph and draw it (no API key needed)
 python src/graph/pipeline_module2.py
+```
 
-Run the temporal agent:
+The two agents need a `.env` file with `MISTRAL_API_KEY=your_key_here`:
+
+```bash
 python src/agents/temporal_agent.py
-
-Run contradiction detection:
 python src/agents/contradiction_agent.py
+```
 
----
+## Project layout
 
-## Tech Stack
+| Path | Content |
+|---|---|
+| `src/ingestion/` | RSS collection, temporal parsing, chunking |
+| `src/graph/` | Event graph, queries, visualisation |
+| `src/retrieval/` | Temporal retrieval, Qdrant storage |
+| `src/agents/` | Question-answering and contradiction agents |
 
-| Layer | Tools |
-|-------|-------|
-| Language | Python 3.11 |
-| Data Collection | feedparser (RSS) |
-| NLP / Embeddings | sentence-transformers |
-| Vector Store | Qdrant (persistent) |
-| Knowledge Graph | NetworkX |
-| Visualization | matplotlib |
-| Agents | LangGraph, LangChain |
-| LLM | Mistral AI (mistral-small-latest) |
-| Temporal Logic | Custom validity estimation |
+## Known limits
 
----
+- **The benefit of time is not measured.** There is no comparison yet with a RAG system that ignores dates.
+- **Retrieval by the agent uses keywords and recency.** Chunks can be embedded in Qdrant, but the agent does not search there yet.
+- **Company and fact type come from keyword lists**, so an unknown company is filed under `general`.
+- **Contradiction search covers the first six events** of a company. Its findings are reported, not written back to the graph.
 
-## Author
+## Next steps
 
-Ahmed Walid BOUANZOUL — AI Engineer
-
-- GitHub: https://github.com/AhmedWalidbou
-- HuggingFace: https://huggingface.co/Walid692
-- LinkedIn: https://linkedin.com/in/ahmed-walid-bouanzoul-25648328b  
-  
+1. Build a set of dated questions and compare against a time-blind baseline.
+2. Combine vector search with the validity period in the agent.
+3. Replace the keyword lists with a named-entity model.

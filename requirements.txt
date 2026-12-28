@@ -1,19 +1,17 @@
-qdrant-client
-sentence-transformers
-mistralai
-langchain
-langgraph
-feedparser
-python-dotenv
-networkx
-pandas
-numpyqdrant-client
-sentence-transformers
-mistralai
-langchain
-langgraph
-feedparser
-python-dotenv
-networkx
-pandas
-numpy
+# Ingestion
+feedparser>=6.0
+pandas>=2.0
+
+# Event graph
+networkx>=3.2
+matplotlib>=3.8
+
+# Retrieval
+sentence-transformers>=5.0
+qdrant-client>=1.12
+
+# Agents
+langgraph>=1.0
+# The code uses "from mistralai import Mistral", which was removed in 2.x
+mistralai>=1.0,<2.0
+python-dotenv>=1.0
